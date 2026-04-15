@@ -1,157 +1,147 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-export type TimerPhase = 'IDLE' | 'WARM_UP' | 'WORK' | 'REST' | 'FINISHED';
+export type Phase = 'setup' | 'prepare' | 'work' | 'rest' | 'done';
 
 export interface TimerSettings {
-  warmUp: number;
+  prepare: number;
   work: number;
   rest: number;
   sets: number;
 }
 
-export interface UseTimerReturn {
-  phase: TimerPhase;
-  timeLeft: number;
-  currentSet: number;
-  isRunning: boolean;
-  start: () => void;
-  pause: () => void;
-  reset: () => void;
-  totalTimeForPhase: number;
-}
-
 export const useTimer = (
   settings: TimerSettings,
-  onPhaseChange?: (newPhase: TimerPhase) => void,
-  onTick?: (timeLeft: number) => void
-): UseTimerReturn => {
-  const [phase, setPhase] = useState<TimerPhase>('IDLE');
-  const [timeLeft, setTimeLeft] = useState<number>(settings.warmUp || settings.work);
-  const [currentSet, setCurrentSet] = useState<number>(1);
-  const [isRunning, setIsRunning] = useState<boolean>(false);
+  onPhaseChange?: (newPhase: Phase) => void,
+  playSound?: (type: string) => void
+) => {
+  const [phase, setPhase] = useState<Phase>('setup');
+  const [currentSet, setCurrentSet] = useState(1);
+  const [isRunning, setIsRunning] = useState(false);
+  const [timeLeftMs, setTimeLeftMs] = useState(0);
 
-  const targetEndTimeRef = useRef<number | null>(null);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
-  const lastTickRemainingRef = useRef<number | null>(null);
+  const endTimeRef = useRef<number | null>(null);
+  const totalMsRef = useRef<number>(0);
+  const lastBeepSecRef = useRef<number | null>(null);
 
-  const phaseRef = useRef(phase);
-  const currentSetRef = useRef(currentSet);
-  const settingsRef = useRef(settings);
-
+  const playSoundRef = useRef(playSound);
   useEffect(() => {
-    phaseRef.current = phase;
-    currentSetRef.current = currentSet;
-    settingsRef.current = settings;
-  }, [phase, currentSet, settings]);
+    playSoundRef.current = playSound;
+  }, [playSound]);
 
-  const goToNextPhase = useCallback(() => {
-    const p = phaseRef.current;
-    const s = settingsRef.current;
-    const cSet = currentSetRef.current;
+  const startNextPhase = useCallback((nextPhase: Phase, nextSet: number) => {
+    let nextTimeSec = 0;
+    if (nextPhase === 'prepare') nextTimeSec = settings.prepare;
+    else if (nextPhase === 'work') nextTimeSec = settings.work;
+    else if (nextPhase === 'rest') nextTimeSec = settings.rest;
 
-    let nextPhase: TimerPhase = 'IDLE';
-    let nextTime = 0;
-
-    if (p === 'WARM_UP') {
-      nextPhase = 'WORK';
-      nextTime = s.work;
-    } else if (p === 'WORK') {
-      if (cSet >= s.sets) {
-        nextPhase = 'FINISHED';
-        nextTime = 0;
-      } else {
-        nextPhase = 'REST';
-        nextTime = s.rest;
-      }
-    } else if (p === 'REST') {
-      setCurrentSet(c => c + 1);
-      nextPhase = 'WORK';
-      nextTime = s.work;
+    if (nextPhase === 'done') {
+      setIsRunning(false);
+      setPhase('done');
+      setTimeLeftMs(0);
+      return;
     }
 
     setPhase(nextPhase);
-    setTimeLeft(nextTime);
+    setCurrentSet(nextSet);
+
+    const totalMs = nextTimeSec * 1000;
+    totalMsRef.current = totalMs;
+    endTimeRef.current = Date.now() + totalMs;
+    setTimeLeftMs(totalMs);
+    lastBeepSecRef.current = null;
+    
     if (onPhaseChange) onPhaseChange(nextPhase);
-
-    if (nextPhase === 'FINISHED') {
-      setIsRunning(false);
-      targetEndTimeRef.current = null;
-    } else {
-      targetEndTimeRef.current = Date.now() + nextTime * 1000;
-    }
-  }, [onPhaseChange]);
-
-  const tick = useCallback(() => {
-    if (!targetEndTimeRef.current) return;
-    const now = Date.now();
-    const remaining = Math.ceil((targetEndTimeRef.current - now) / 1000);
-
-    if (remaining <= 0) {
-      goToNextPhase();
-    } else {
-      if (lastTickRemainingRef.current !== remaining) {
-        lastTickRemainingRef.current = remaining;
-        setTimeLeft(remaining);
-        if (onTick) onTick(remaining);
-      }
-    }
-  }, [goToNextPhase, onTick]);
+  }, [settings, onPhaseChange]);
 
   useEffect(() => {
-    if (isRunning) {
-      if (!targetEndTimeRef.current) {
-        targetEndTimeRef.current = Date.now() + timeLeft * 1000;
+    let intervalId: NodeJS.Timeout;
+
+    const tick = () => {
+      if (!isRunning || phase === 'setup' || phase === 'done') return;
+
+      const now = Date.now();
+      const remain = Math.max(0, (endTimeRef.current || 0) - now);
+      setTimeLeftMs(remain);
+
+      const remainSec = Math.ceil(remain / 1000);
+
+      // 3, 2, 1 Countdown Beeps
+      if (remainSec <= 3 && remainSec > 0 && remainSec !== lastBeepSecRef.current) {
+        if (playSoundRef.current) playSoundRef.current('countdown');
+        lastBeepSecRef.current = remainSec;
       }
-      intervalRef.current = setInterval(tick, 100);
-    } else {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      targetEndTimeRef.current = null;
+
+      // Phase Transition
+      if (remain <= 0) {
+        let nextPhase = phase;
+        let nextSet = currentSet;
+
+        if (phase === 'prepare') {
+          nextPhase = 'work';
+          if (playSoundRef.current) playSoundRef.current('work');
+        } else if (phase === 'work') {
+          if (currentSet >= settings.sets) {
+            nextPhase = 'done';
+            if (playSoundRef.current) playSoundRef.current('finish');
+          } else {
+            nextPhase = 'rest';
+            if (playSoundRef.current) playSoundRef.current('rest');
+          }
+        } else if (phase === 'rest') {
+          nextPhase = 'work';
+          nextSet = currentSet + 1;
+          if (playSoundRef.current) playSoundRef.current('work');
+        }
+
+        startNextPhase(nextPhase, nextSet);
+      }
+    };
+
+    if (isRunning) {
+      if (!endTimeRef.current) {
+        endTimeRef.current = Date.now() + timeLeftMs;
+      }
+      intervalId = setInterval(tick, 30);
     }
 
     return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
+      if (intervalId) clearInterval(intervalId);
     };
-  }, [isRunning, timeLeft, tick]);
+  }, [isRunning, phase, currentSet, settings, startNextPhase, timeLeftMs]);
 
   const start = () => {
-    if (phase === 'IDLE' || phase === 'FINISHED') {
-      const initialPhase = settings.warmUp > 0 ? 'WARM_UP' : 'WORK';
-      setPhase(initialPhase);
-      setCurrentSet(1);
-      setTimeLeft(initialPhase === 'WARM_UP' ? settings.warmUp : settings.work);
-      if (onPhaseChange) onPhaseChange(initialPhase);
+    if (phase === 'setup' || phase === 'done') {
+      startNextPhase('prepare', 1);
+    } else {
+      endTimeRef.current = Date.now() + timeLeftMs;
     }
     setIsRunning(true);
   };
 
   const pause = () => {
     setIsRunning(false);
+    endTimeRef.current = null;
   };
 
   const reset = () => {
     setIsRunning(false);
-    setPhase('IDLE');
-    setCurrentSet(1);
-    setTimeLeft(settings.warmUp > 0 ? settings.warmUp : settings.work);
-    targetEndTimeRef.current = null;
-    lastTickRemainingRef.current = null;
+    setPhase('setup');
+    setTimeLeftMs(0);
+    endTimeRef.current = null;
+    lastBeepSecRef.current = null;
   };
 
-  let totalTimeForPhase = 0;
-  if (phase === 'WARM_UP') totalTimeForPhase = settings.warmUp;
-  if (phase === 'WORK') totalTimeForPhase = settings.work;
-  if (phase === 'REST') totalTimeForPhase = settings.rest;
-  if (phase === 'IDLE') totalTimeForPhase = settings.warmUp > 0 ? settings.warmUp : settings.work;
-  if (phase === 'FINISHED') totalTimeForPhase = 1;
+  const displaySec = phase === 'done' ? 0 : Math.ceil(timeLeftMs / 1000);
 
   return {
     phase,
-    timeLeft,
+    timeLeftMs,
+    displaySec,
     currentSet,
     isRunning,
     start,
     pause,
     reset,
-    totalTimeForPhase
+    totalTimeMs: totalMsRef.current,
   };
 };

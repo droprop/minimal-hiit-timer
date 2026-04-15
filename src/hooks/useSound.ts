@@ -19,10 +19,10 @@ export const useSound = () => {
 
     async function loadSounds() {
       try {
-        const { sound: c } = await Audio.Sound.createAsync(require('../../assets/countdown.wav'));
-        const { sound: w } = await Audio.Sound.createAsync(require('../../assets/work.wav'));
-        const { sound: r } = await Audio.Sound.createAsync(require('../../assets/rest.wav'));
-        const { sound: f } = await Audio.Sound.createAsync(require('../../assets/finish.wav'));
+        const { sound: c } = await Audio.Sound.createAsync(require('../../assets/countdown3.wav'));
+        const { sound: w } = await Audio.Sound.createAsync(require('../../assets/work3.wav'));
+        const { sound: r } = await Audio.Sound.createAsync(require('../../assets/rest3.wav'));
+        const { sound: f } = await Audio.Sound.createAsync(require('../../assets/finish3.wav'));
         countdownSound = c;
         workSound = w;
         restSound = r;
@@ -33,7 +33,6 @@ export const useSound = () => {
       }
     }
     
-    // アプリ全体のサウンド設定
     Audio.setAudioModeAsync({
       playsInSilentModeIOS: true,
       staysActiveInBackground: true,
@@ -54,9 +53,7 @@ export const useSound = () => {
     const sound = sounds[type];
     if (sound) {
       try {
-        await sound.stopAsync();
-        await sound.setPositionAsync(0);
-        await sound.playAsync();
+        await sound.replayAsync();
       } catch (e) {
         console.warn('Playback failed', e);
       }
