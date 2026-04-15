@@ -3,6 +3,14 @@
 **Focus on your training, not your screen.** 
 Minimal HIIT Timer is an elegantly designed, distraction-free companion for your High-Intensity Interval Training workouts.
 
+## 📱 Screenshots
+
+<div align="center">
+  <img src="./screenshots/CONFIGURE.png" width="250" alt="Configure Screen" />
+  <img src="./screenshots/WORKOUT.png" width="250" alt="Workout Screen" />
+  <img src="./screenshots/REST.png" width="250" alt="Rest Screen" />
+</div>
+
 ## What is it?
 Whether you're doing Tabata, circuit training, boxing rounds, or calisthenics, you need a timer that is reliable, easy to read, and keeps you in the zone. This app eliminates the clutter and provides exactly what you need: massive numbers, distinct audio cues, and a stunning fluid progress ring.
 
