@@ -3,7 +3,7 @@ const path = require('path');
 
 const sampleRate = 44100;
 
-function createWavFile(filename, bufferFunc, lengthSec) {
+function createWavFile(filename, bufferFunc, lengthSec, masterVolume = 0.95) {
     // Add 1.0 seconds of silence padding to prevent Android short audio playback bugs
     const totalLengthSec = lengthSec + 1.0;
     const numSamples = Math.floor(totalLengthSec * sampleRate);
@@ -20,8 +20,8 @@ function createWavFile(filename, bufferFunc, lengthSec) {
         }
     }
 
-    // Normalize perfectly to 95% volume to avoid clipping in mobile speakers
-    const scale = maxAmp > 0 ? (0.95 / maxAmp) : 1;
+    // Normalize perfectly to masterVolume to avoid clipping in mobile speakers
+    const scale = maxAmp > 0 ? (masterVolume / maxAmp) : 1;
     for (let i = 0; i < numSamples; i++) {
         audioData[i] *= scale;
     }
@@ -103,7 +103,7 @@ createWavFile('rest3.wav', (t) => {
     out += osc('square', 440, 0.15, 0, 0.2, t);
     out += osc('square', 440, 0.3, 0.2, 0.2, t);
     return out;
-}, 0.6);
+}, 0.6, 0.4); // Reduce volume to 40% to prevent distortion
 
 // 4. Finish
 createWavFile('finish3.wav', (t) => {
